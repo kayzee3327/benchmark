@@ -15,7 +15,7 @@ from benchmark.result import (
 )
 from benchmark.stats import compute_comparison, compute_measurement
 from benchmark.utils import print_result, print_results_table
-from benchmark.validation import Comparator, default_comparator
+from benchmark.validation import Comparator, default_comparator, make_comparator
 
 __all__ = [
     "benchmark",
@@ -28,6 +28,7 @@ __all__ = [
     "CudaEventMeasurer",
     "default_comparator",
     "ImplementationResult",
+    "make_comparator",
     "Measurer",
     "MeasurementResult",
     "NpuEventMeasurer",

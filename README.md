@@ -82,15 +82,52 @@ Speedup (target / reference median)
 
 ## Custom comparator
 
-The default comparator uses `torch.testing.assert_close`. Pass your own for non-tensor outputs or custom tolerance:
+The default comparator uses `torch.testing.assert_close` with torch's per-dtype
+defaults. For custom tolerances on tensor outputs, use `make_comparator`:
+
+```python
+from benchmark import make_comparator
+
+result = benchmark(
+    target=..., references=...,
+    comparator=make_comparator(rtol=2e-2, atol=1e-6),
+)
+```
+
+Prefer it over writing the `assert_close` call yourself: it attaches the
+tolerances to the comparator, which is what lets the failure diagnostics count
+mismatches against the same thresholds the pass/fail decision used. A
+comparator that does not expose `rtol`/`atol` still works, but its mismatch
+count is reported as `n/a` rather than against a guess.
+
+Pick `atol` with the magnitude of your outputs in mind. It is an absolute
+floor, so an `atol` at or above typical `|output|` passes everything on its own
+and makes `rtol` irrelevant — the comparison then cannot fail no matter how
+wrong the target is.
+
+Any callable works, for non-tensor outputs or a different notion of closeness:
 
 ```python
 def my_comparator(actual, expected):
     if abs(actual - expected) > 1e-3:
         raise AssertionError(f"too far: {actual} vs {expected}")
-
-result = benchmark(target=..., references=..., comparator=my_comparator)
 ```
+
+## Failure diagnostics
+
+When validation fails, the framework prints a per-tensor summary: max and mean
+absolute difference, max and mean relative difference, non-finite counts, and
+the mismatch count against the comparator's tolerances.
+
+Two details worth knowing. Relative error is computed only over elements whose
+reference magnitude is at least `1e-6`; smaller ones are excluded and counted,
+since dividing by a near-zero reference turns a harmless absolute error into a
+huge ratio. And non-finite positions are reported separately rather than being
+allowed to propagate `nan` into every other statistic.
+
+Shape, dtype and length mismatches are reported as such instead of being
+compared — the diagnostics never raise over a verdict that has already been
+decided.
 
 ## Custom measurer
 

@@ -427,3 +427,127 @@ def test_print_results_table_no_crash(capsys):
     captured = capsys.readouterr()
     assert "bench1" in captured.out
     assert "bench2" in captured.out
+
+
+# ---------------------------------------------------------------------------
+# Failure diagnostics
+#
+# These all go through `validate`, because the point of each is that the
+# diagnostic agrees with the verdict and cannot displace it.
+# ---------------------------------------------------------------------------
+
+
+def _fail(actual, expected):
+    raise AssertionError("forced mismatch")
+
+
+def test_shape_mismatch_reported_not_raised():
+    """A shape mismatch must not raise out of the diagnostic path.
+
+    The subtraction used to happen unguarded and outside validate's try, so a
+    mismatch threw RuntimeError over a verdict that had already been decided.
+    """
+    import torch
+    from benchmark.validation import validate
+
+    result = validate(torch.randn(4, 5), "ref", torch.randn(6, 7), _fail)
+    assert result.passed is False
+    assert "shape mismatch" in result.diff_summary
+
+
+def test_non_broadcastable_shapes_not_silently_compared():
+    """[4,1] vs [1,4] broadcast to [4,4] and reported a clean diff."""
+    import torch
+    from benchmark.validation import validate
+
+    result = validate(torch.ones(4, 1), "ref", torch.ones(1, 4), _fail)
+    assert "shape mismatch" in result.diff_summary
+    assert "max abs diff" not in result.diff_summary
+
+
+def test_empty_tensor_does_not_raise():
+    import torch
+    from benchmark.validation import validate
+
+    result = validate(torch.empty(0), "ref", torch.empty(0), _fail)
+    assert "empty tensor" in result.diff_summary
+
+
+def test_mismatch_count_uses_comparator_tolerances():
+    """The count must agree with the verdict, not with a hardcoded threshold."""
+    import torch
+    from benchmark import make_comparator
+    from benchmark.validation import validate
+
+    actual = torch.full((100,), 1.0)
+    expected = torch.full((100,), 1.0005)
+
+    passing = validate(actual, "ref", expected, make_comparator(rtol=1e-2, atol=1e-6))
+    assert passing.passed is True
+    assert "0 / 100" in passing.diff_summary
+    assert "rtol=0.01" in passing.diff_summary
+
+    failing = validate(actual, "ref", expected, make_comparator(rtol=1e-6, atol=1e-9))
+    assert failing.passed is False
+    assert "100 / 100" in failing.diff_summary
+
+
+def test_mismatch_count_absent_without_declared_tolerances():
+    import torch
+    from benchmark.validation import validate
+
+    result = validate(torch.zeros(4), "ref", torch.ones(4), _fail)
+    assert "n/a" in result.diff_summary
+
+
+def test_nan_does_not_poison_every_statistic():
+    """Identical tensors containing NaN used to report `nan` for all stats."""
+    import torch
+    from benchmark import make_comparator
+    from benchmark.validation import validate
+
+    x = torch.tensor([1.0, float("nan"), 3.0])
+    result = validate(x, "ref", x.clone(), make_comparator(rtol=1e-2, atol=1e-6))
+    assert "non-finite" in result.diff_summary
+    assert "nan" not in result.diff_summary.replace("non-finite", "")
+
+
+def test_relative_error_excludes_near_zero_reference():
+    """A tiny absolute error against a tiny reference is not a 1000x error."""
+    import torch
+    from benchmark import make_comparator
+    from benchmark.validation import validate
+
+    expected = torch.cat([torch.full((999,), 1.0), torch.tensor([1e-12])])
+    actual = expected.clone()
+    actual[-1] = 1e-9
+
+    result = validate(actual, "ref", expected, make_comparator(rtol=1e-2, atol=1e-6))
+    assert result.passed is True
+    assert "below it excluded" in result.diff_summary
+    assert "9.990000e+02" not in result.diff_summary
+
+
+def test_dtype_mismatch_is_visible():
+    import torch
+    from benchmark import make_comparator
+    from benchmark.validation import validate
+
+    result = validate(
+        torch.ones(8, dtype=torch.bfloat16),
+        "ref",
+        torch.ones(8, dtype=torch.float32),
+        make_comparator(rtol=1e-2, atol=1e-6),
+    )
+    assert "bfloat16" in result.diff_summary
+    assert "float32" in result.diff_summary
+
+
+def test_sequence_length_mismatch_reported():
+    import torch
+    from benchmark.validation import validate
+
+    result = validate(
+        (torch.ones(4), torch.ones(4)), "ref", (torch.ones(4),), _fail
+    )
+    assert "length mismatch" in result.diff_summary
