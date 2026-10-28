@@ -44,7 +44,12 @@ def benchmark(
         for ref in references:
             ref_ret = ref.fn()
             ref_output = ref.output_fn() if ref.output_fn else ref_ret
-            v = validate(target_output, ref.name, ref_output, comparator)
+            v = validate(
+                target_output,
+                ref.name,
+                ref_output,
+                ref.comparator or comparator,
+            )
             if not v.passed:
                 all_passed = False
             ref_results.append(ReferenceResult(name=ref.name, validation=v))
