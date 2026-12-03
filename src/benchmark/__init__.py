@@ -4,6 +4,7 @@ from benchmark.measurement import Measurer
 from benchmark.measurers.cpu import WallClockMeasurer
 from benchmark.measurers.gpu import CudaEventMeasurer
 from benchmark.measurers.npu import NpuEventMeasurer
+from benchmark.measurers.xpu import XpuEventMeasurer
 from benchmark.reference import Reference
 from benchmark.result import (
     BenchmarkResult,
@@ -36,6 +37,7 @@ __all__ = [
     "ReferenceResult",
     "ValidationResult",
     "WallClockMeasurer",
+    "XpuEventMeasurer",
     "print_result",
     "print_results_table",
 ]

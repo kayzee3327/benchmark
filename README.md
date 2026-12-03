@@ -166,3 +166,10 @@ class CudaEventMeasurer(Measurer):
 cd /path/to/benchmark
 python -m pytest tests/ -v
 ```
+
+## XPU event timing
+
+`XpuEventMeasurer` supports native `torch.xpu` and the `torch.cuda`-compatible
+Kunlunxin runtime. For P800, use `XpuEventMeasurer(backend="cuda")`. It measures
+the current-stream event interval in milliseconds per call; host launch gaps
+are included. Operators using other streams must join them before returning.
